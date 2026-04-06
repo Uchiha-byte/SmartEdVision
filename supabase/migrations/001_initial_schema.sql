@@ -9,6 +9,7 @@
 CREATE TABLE profiles (
     id              UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     full_name       TEXT NOT NULL,
+    roll_number     TEXT,
     role            TEXT NOT NULL CHECK (role IN ('student', 'teacher', 'admin')),
     department      TEXT,
     semester        INTEGER,

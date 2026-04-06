@@ -94,6 +94,7 @@ def register(email: str, password: str, full_name: str, role: str, **kwargs) -> 
 
         # Merge optional fields
         optional_fields = [
+            "roll_number",
             "department",
             "semester",
             "section",

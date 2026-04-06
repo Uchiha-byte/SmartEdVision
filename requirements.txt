@@ -1,9 +1,8 @@
 streamlit
 supabase
-face_recognition
-face_recognition_models
 opencv-python
 numpy
+scikit-learn
 geopy
 qrcode[pil]
 pyotp
@@ -17,3 +16,4 @@ python-dotenv
 pytest
 hypothesis
 setuptools<81
+streamlit-js-eval
