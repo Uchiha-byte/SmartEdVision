@@ -232,32 +232,33 @@ else:
 section("6. Face Recognition Libraries")
 
 try:
-    import face_recognition
-    ok("face_recognition imported successfully")
-except ImportError as e:
-    fail(f"face_recognition not importable: {e}")
-
-try:
-    import face_recognition_models
-    ok("face_recognition_models imported successfully")
-except ImportError as e:
-    fail(
-        f"face_recognition_models not installed.\n"
-        f"    Run: pip install git+https://github.com/ageitgey/face_recognition_models\n"
-        f"    Error: {e}"
-    )
-
-try:
     import cv2
     ok(f"opencv-python (cv2) imported — version {cv2.__version__}")
 except ImportError as e:
     fail(f"opencv-python not importable: {e}")
 
 try:
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+    import sklearn
+    ok(f"scikit-learn imported — version {sklearn.__version__}")
+except ImportError as e:
+    fail(f"scikit-learn not importable — run: pip install scikit-learn\n    Error: {e}")
+
+try:
     import numpy as np
     ok(f"numpy imported — version {np.__version__}")
 except ImportError as e:
     fail(f"numpy not importable: {e}")
+
+# Quick smoke-test: instantiate the engine
+try:
+    import sys, os
+    sys.path.insert(0, os.getcwd())
+    from services.face_recognition_service import _engine
+    ok("FaceRecognitionEngine initialised (Haar Cascade loaded)")
+except Exception as e:
+    warn(f"FaceRecognitionEngine init warning: {e}")
 
 
 # ─────────────────────────────────────────────────────────────
