@@ -1,4 +1,4 @@
-﻿"""
+"""
 SmartEdVision â€” Login / Register entry point.
 """
 import streamlit as st
@@ -13,13 +13,12 @@ st.set_page_config(
 if st.session_state.get("token"):
     st.switch_page("pages/1_Dashboard.py")
 
-st.title("ðŸŽ“ SmartEdVision")
+st.title("SmartEdVision")
 st.caption("AI-Powered Attendance & Productivity System")
 st.divider()
 
 login_tab, register_tab = st.tabs(["Login", "Register"])
 
-# â”€â”€ Login â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 with login_tab:
     with st.form("login_form"):
         st.subheader("Sign in")
@@ -38,7 +37,7 @@ with login_tab:
             else:
                 st.error(result.get("message", "Login failed. Please try again."))
 
-# â”€â”€ Register â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# â”€â”€ Register
 with register_tab:
     with st.form("register_form"):
         st.subheader("Create account")

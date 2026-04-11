@@ -1,4 +1,4 @@
-﻿"""
+"""
 SmartEdVision — Unified Dashboard
 All features are embedded here, role-gated via sidebar navigation.
 """
@@ -250,16 +250,75 @@ def _student_attendance():
                              horizontal=True, key="att_method")
 
     if method_choice == "📸 Face Recognition":
-        st.write("Position your face clearly and capture a photo.")
-        photo = st.camera_input("Capture face", key="face_cam")
-        if photo:
-            with st.spinner("Recognising… (up to 10s)"):
-                b64 = base64.b64encode(photo.getvalue()).decode()
-                res = face_recognition_service.recognize_face(b64)
+        st.write("Keep your face centred in the camera. Photos are captured automatically every 2 seconds.")
+
+        # Auto-capture state
+        key_photos  = f"att_photos_{user_id}"
+        key_running = f"att_running_{user_id}"
+        key_done    = f"att_done_{user_id}"
+        if key_photos  not in st.session_state: st.session_state[key_photos]  = []
+        if key_running not in st.session_state: st.session_state[key_running] = False
+        if key_done    not in st.session_state: st.session_state[key_done]    = False
+
+        TARGET = 5  # 5 frames is enough for recognition
+
+        if st.session_state[key_done]:
+            st.success("✅ Photos captured. Processing…")
+        else:
+            col1, col2 = st.columns(2)
+            if col1.button("▶️ Start Capture", type="primary",
+                           disabled=st.session_state[key_running], key="att_start"):
+                st.session_state[key_photos]  = []
+                st.session_state[key_running] = True
+                st.session_state[key_done]    = False
+                st.rerun()
+            if col2.button("🔄 Reset", key="att_reset"):
+                st.session_state[key_photos]  = []
+                st.session_state[key_running] = False
+                st.session_state[key_done]    = False
+                st.rerun()
+
+            count = len(st.session_state[key_photos])
+            st.progress(count / TARGET, text=f"Captured {count}/{TARGET}")
+
+            frame = st.camera_input("Camera", key=f"att_cam_{count}", label_visibility="collapsed")
+
+            if st.session_state[key_running] and frame is not None and count < TARGET:
+                st.session_state[key_photos].append(base64.b64encode(frame.getvalue()).decode())
+                count = len(st.session_state[key_photos])
+                if count < TARGET:
+                    st.components.v1.html(
+                        "<script>setTimeout(function(){"
+                        "window.parent.document.querySelectorAll('iframe')"
+                        ".forEach(function(f){try{f.contentWindow.location.reload();}catch(e){}});"
+                        "},2000);</script>", height=0)
+                    st.rerun()
+                else:
+                    st.session_state[key_running] = False
+                    st.session_state[key_done]    = True
+                    st.rerun()
+
+        # Process when done
+        if st.session_state[key_done] and st.session_state[key_photos]:
+            with st.spinner("Recognising face… (up to 10s)"):
+                # Try each captured frame until one matches
+                res = {"match": False, "error": "No face found in any captured frame."}
+                for b64 in st.session_state[key_photos]:
+                    r = face_recognition_service.recognize_face(b64)
+                    if r.get("match"):
+                        res = r
+                        break
+                    elif r.get("error") and "No face" not in r.get("error",""):
+                        res = r  # keep last meaningful error
+
             if not res.get("match"):
-                st.error(res.get("error", "Face not recognised."))
+                st.error(res.get("error", "Face not recognised. Please try again."))
+                st.session_state[key_done]   = False
+                st.session_state[key_photos] = []
             elif res.get("user_id") != user_id:
                 st.warning("⚠️ Face does not match your account. Proxy attendance not allowed.")
+                st.session_state[key_done]   = False
+                st.session_state[key_photos] = []
             else:
                 with st.spinner("Recording…"):
                     mr = attendance_service.mark_attendance(
@@ -272,51 +331,94 @@ def _student_attendance():
                         f"Confidence: {res.get('confidence', 0):.1f}% | "
                         f"Campus: {geo_result.get('campus_name', 'campus')}")
                     st.balloons()
+                    st.session_state[key_done]   = False
+                    st.session_state[key_photos] = []
                 else:
                     st.error(mr.get("message", "Failed to record."))
+                    st.session_state[key_done]   = False
+                    st.session_state[key_photos] = []
 
     else:  # QR Code
-        st.write("Point your camera at the QR code displayed by your teacher.")
-        st.caption("The QR code will be decoded automatically from the camera image.")
+        st.write("Point your camera at the QR code. It will be scanned automatically.")
 
-        qr_photo = st.camera_input("Scan QR Code", key="qr_cam")
+        # Auto-scan state
+        key_scanned = f"qr_scanned_{user_id}"
+        key_qrdata  = f"qr_data_{user_id}"
+        if key_scanned not in st.session_state: st.session_state[key_scanned] = False
+        if key_qrdata  not in st.session_state: st.session_state[key_qrdata]  = None
 
-        if qr_photo:
-            try:
-                from pyzbar.pyzbar import decode as pyzbar_decode
-                from PIL import Image as PILImage
-                import io as _io
-                img = PILImage.open(_io.BytesIO(qr_photo.getvalue()))
-                decoded = pyzbar_decode(img)
-                if not decoded:
-                    st.warning("No QR code detected in the image. Try again — hold the camera steady.")
+        if not st.session_state[key_scanned]:
+            scan_count = st.session_state.get(f"qr_scan_count_{user_id}", 0)
+            qr_frame = st.camera_input("Scan QR Code", key=f"qr_cam_{scan_count}",
+                                       label_visibility="collapsed")
+
+            if qr_frame:
+                try:
+                    from pyzbar.pyzbar import decode as pyzbar_decode
+                    from PIL import Image as PILImage
+                    import io as _io
+                    img = PILImage.open(_io.BytesIO(qr_frame.getvalue()))
+                    decoded = pyzbar_decode(img)
+                    if decoded:
+                        raw_text = decoded[0].data.decode("utf-8")
+                        try:
+                            qr_data = json.loads(raw_text)
+                            st.session_state[key_scanned] = True
+                            st.session_state[key_qrdata]  = qr_data
+                            st.rerun()
+                        except json.JSONDecodeError:
+                            st.error("QR found but data is invalid. Ask teacher to regenerate.")
+                    else:
+                        # No QR yet — auto-retry after 1 second
+                        st.caption("🔍 Scanning… hold the QR code steady in frame.")
+                        st.session_state[f"qr_scan_count_{user_id}"] = scan_count + 1
+                        st.components.v1.html(
+                            "<script>setTimeout(function(){"
+                            "window.parent.document.querySelectorAll('iframe')"
+                            ".forEach(function(f){try{f.contentWindow.location.reload();}catch(e){}});"
+                            "},1000);</script>", height=0)
+                        st.rerun()
+                except Exception as e:
+                    st.error(f"Scan error: {e}")
+
+        if st.session_state[key_scanned] and st.session_state[key_qrdata]:
+            qr_data = st.session_state[key_qrdata]
+            st.info(f"✅ QR scanned — Session: `{qr_data.get('session_id','')[:8]}…`")
+
+            # Show what was decoded (helps debug)
+            with st.expander("📋 QR data decoded", expanded=False):
+                st.json(qr_data)
+
+            with st.spinner("Validating QR…"):
+                vr = qr_service.validate_qr(qr_data, user_id, lat, lng)
+
+            if not vr.get("valid"):
+                err_msg = vr.get("error", "QR validation failed.")
+                st.error(err_msg)
+                # Show full response for debugging
+                with st.expander("🔍 Debug info"):
+                    st.write(vr)
+                st.session_state[key_scanned] = False
+                st.session_state[key_qrdata]  = None
+            else:
+                sess = vr.get("session", {})
+                with st.spinner("Recording…"):
+                    mr = attendance_service.mark_attendance(
+                        student_id=user_id,
+                        subject_id=sess.get("subject_id", subject_id),
+                        timetable_id=sess.get("timetable_id", timetable_id),
+                        method="qr", lat=lat, lng=lng)
+                if mr.get("success"):
+                    st.success("✅ Attendance marked via QR!")
+                    st.balloons()
+                    st.session_state[key_scanned] = False
+                    st.session_state[key_qrdata]  = None
                 else:
-                    raw_text = decoded[0].data.decode("utf-8")
-                    try:
-                        qr_data = json.loads(raw_text)
-                    except json.JSONDecodeError:
-                        st.error("QR code found but could not parse its data. Ask your teacher to regenerate.")
-                        qr_data = None
-                    if qr_data:
-                        with st.spinner("Validating QR…"):
-                            vr = qr_service.validate_qr(qr_data, user_id, lat, lng)
-                        if not vr.get("valid"):
-                            st.error(vr.get("error", "QR validation failed."))
-                        else:
-                            sess = vr.get("session", {})
-                            with st.spinner("Recording…"):
-                                mr = attendance_service.mark_attendance(
-                                    student_id=user_id,
-                                    subject_id=sess.get("subject_id", subject_id),
-                                    timetable_id=sess.get("timetable_id", timetable_id),
-                                    method="qr", lat=lat, lng=lng)
-                            if mr.get("success"):
-                                st.success("✅ Attendance marked via QR!")
-                                st.balloons()
-                            else:
-                                st.error(mr.get("message", "Failed."))
-            except Exception as e:
-                st.error(f"QR scan error: {e}")
+                    st.error(mr.get("message", "Failed."))
+                    with st.expander("🔍 Debug info"):
+                        st.write(mr)
+                    st.session_state[key_scanned] = False
+                    st.session_state[key_qrdata]  = None
 
     st.divider()
     st.subheader("My Attendance History")
