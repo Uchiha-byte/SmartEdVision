@@ -10,7 +10,7 @@ import logging
 from datetime import datetime
 from typing import Optional
 
-from utils.supabase_client import get_client
+from utils.supabase_client import get_client, get_service_client
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ def mark_attendance(
         if lng is not None:
             record_data["longitude"] = lng
 
-        supabase = get_client()
+        supabase = get_service_client()
         response = supabase.table("attendance").insert(record_data).execute()
 
         inserted = response.data[0] if response.data else record_data
@@ -83,7 +83,6 @@ def mark_attendance(
 
     except Exception as exc:
         error_str = str(exc)
-        # Detect PostgreSQL UNIQUE constraint violation (error code 23505)
         if "23505" in error_str or "duplicate key" in error_str.lower():
             return {
                 "success": False,
@@ -95,7 +94,7 @@ def mark_attendance(
         return {
             "success": False,
             "error": "internal_error",
-            "message": "Something went wrong. Please try again.",
+            "message": f"mark_attendance failed: {exc}",
         }
 
 
@@ -122,7 +121,7 @@ def get_student_stats(student_id: str) -> dict:
     Requirements: 8.1, 8.2
     """
     try:
-        supabase = get_client()
+        supabase = get_service_client()
 
         # Fetch all attendance records for the student, joining subjects
         response = (
@@ -219,7 +218,7 @@ def get_class_attendance(subject_id: int, date: str) -> list:
     Requirements: 9.2, 9.3
     """
     try:
-        supabase = get_client()
+        supabase = get_service_client()
 
         response = (
             supabase.table("attendance")

@@ -23,7 +23,7 @@ from PIL import Image
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-from utils.supabase_client import get_client
+from utils.supabase_client import get_client, get_service_client
 
 warnings.filterwarnings("ignore")
 logger = logging.getLogger(__name__)
@@ -365,8 +365,8 @@ def _recognize_face_impl(base64_image: str) -> dict:
             return {"match": False, "user_id": None, "confidence": None, "distance": None,
                     "error": "Could not generate face embedding. Please try again."}
 
-        # Load stored embeddings from Supabase
-        rows = (get_client().table("faces").select("user_id, encoding").execute()).data or []
+        # Load stored embeddings from Supabase — use service client to bypass RLS
+        rows = (get_service_client().table("faces").select("user_id, encoding").execute()).data or []
         if not rows:
             return {"match": False, "user_id": None, "confidence": None, "distance": None,
                     "error": "No enrolled faces found. Please enroll first."}
