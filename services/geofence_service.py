@@ -10,7 +10,7 @@ from typing import Optional
 
 from geopy.distance import geodesic
 
-from utils.supabase_client import get_client
+from utils.supabase_client import get_client, get_service_client
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def validate_location(lat: float, lng: float) -> dict:
         distance_from_center (float|None), message (str).
     """
     try:
-        client = get_client()
+        client = get_service_client()
         response = (
             client.table("geo_fence")
             .select("id, name, center_latitude, center_longitude, radius_meters")

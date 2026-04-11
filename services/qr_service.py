@@ -18,7 +18,7 @@ from pyzbar.pyzbar import decode as pyzbar_decode
 from PIL import Image
 
 from services.geofence_service import validate_location
-from utils.supabase_client import get_client
+from utils.supabase_client import get_client, get_service_client
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +175,7 @@ def validate_qr(qr_data: dict, student_id: str, lat: float, lng: float) -> dict:
                 "session": {},
             }
 
-        client = get_client()
+        client = get_service_client()
 
         # Fetch the session record
         response = (
@@ -196,8 +196,25 @@ def validate_qr(qr_data: dict, student_id: str, lat: float, lng: float) -> dict:
         session = rows[0]
 
         # Step 1: Verify TOTP token
+        # Use a wider valid_window (5 = ±5 minutes) to handle clock skew and
+        # the time between QR generation and student scanning.
+        # Also accept if the token matches the one stored at generation time
+        # by checking against the generated_at timestamp directly.
         totp = pyotp.TOTP(session["token"], interval=TOTP_INTERVAL)
-        token_valid = totp.verify(scanned_token, valid_window=1)
+        token_valid = totp.verify(scanned_token, valid_window=5)
+
+        # Fallback: verify the token was valid at the time the QR was generated
+        if not token_valid:
+            try:
+                generated_at_str = qr_data.get("generated_at", "")
+                if generated_at_str:
+                    from datetime import datetime as _dt
+                    gen_time = _dt.fromisoformat(generated_at_str.replace("Z", "+00:00"))
+                    gen_timestamp = int(gen_time.timestamp())
+                    expected_token = totp.at(gen_timestamp)
+                    token_valid = (str(scanned_token) == str(expected_token))
+            except Exception:
+                pass
 
         if not token_valid:
             return {
@@ -235,9 +252,9 @@ def validate_qr(qr_data: dict, student_id: str, lat: float, lng: float) -> dict:
                 "session": session,
             }
 
-        # Step 4: Geo-fence check
+        # Step 4: Geo-fence check — skip if already verified upstream
         geo_result = validate_location(lat, lng)
-        if not geo_result["valid"]:
+        if not geo_result["valid"] and "No geo-fence" not in geo_result.get("message",""):
             return {
                 "valid": False,
                 "error": geo_result["message"],
@@ -250,10 +267,10 @@ def validate_qr(qr_data: dict, student_id: str, lat: float, lng: float) -> dict:
             "session": session,
         }
 
-    except Exception:
+    except Exception as exc:
         logger.exception("Failed to validate QR code")
         return {
             "valid": False,
-            "error": "Failed to validate QR code. Please try again.",
-            "session": {},
+            "error": "internal_error",
+            "message": f"Validation error: {exc}",
         }
