@@ -460,3 +460,72 @@ def chat_with_agent(student_id: str, question: str) -> dict:
             "success": False,
             "answer": "Sorry, I couldn't process your question right now. Please try again later.",
         }
+
+
+def generate_task_quiz(student_id: str, recommendation_id: int) -> dict:
+    """Generate a 5-question MCQ quiz based on a specific recommendation.
+
+    Args:
+        student_id: UUID of the student.
+        recommendation_id: ID of the recommendation to base the quiz on.
+
+    Returns:
+        Dict with "success" (bool), and either "quiz" (list) or "error" (str).
+    """
+    try:
+        supabase = get_client()
+        rec_resp = (
+            supabase.table("recommendations")
+            .select("title, description, subject")
+            .eq("id", recommendation_id)
+            .single()
+            .execute()
+        )
+        rec = rec_resp.data
+        if not rec:
+            return {"success": False, "error": "Recommendation not found."}
+
+        title = rec.get("title", "")
+        desc = rec.get("description", "")
+        subject = rec.get("subject", "General")
+
+        prompt = f"""You are an educational quiz generator. Create a 5-question multiple-choice quiz based on the following learning task for the subject '{subject}':
+Task Title: {title}
+Task Description: {desc}
+
+Rules:
+1. Exactly 5 questions.
+2. Each question has exactly 4 options (A, B, C, D).
+3. One correct answer per question.
+4. Return ONLY a valid JSON object.
+
+Example Format:
+{{
+  "quiz": [
+    {{
+      "question": "What is...?",
+      "options": ["A: choice", "B: choice", "C: choice", "D: choice"],
+      "correct_answer": "A"
+    }}
+  ]
+}}"""
+
+        if _gemini_client is None:
+            raise RuntimeError("Gemini API key not configured")
+
+        response = _gemini_client.models.generate_content(
+            model=_MODEL_NAME,
+            contents=prompt,
+        )
+        cleaned = _clean_gemini_response(response.text)
+        parsed = json.loads(cleaned)
+        quiz = parsed.get("quiz", [])
+
+        if not quiz or not isinstance(quiz, list):
+            raise ValueError("Invalid quiz format received from AI.")
+
+        return {"success": True, "quiz": quiz[:5], "subject": subject}
+
+    except Exception as e:
+        logger.exception("Quiz generation failed.")
+        return {"success": False, "error": f"Failed to generate quiz: {str(e)}"}
