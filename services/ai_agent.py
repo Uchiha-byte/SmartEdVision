@@ -5,7 +5,6 @@ Provides personalized learning recommendations and a chat interface
 powered by the Google Gemini API (gemini-1.5-flash), with a rule-based
 fallback engine for when the API is unavailable.
 
-Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.9, 7.1, 7.2, 7.3, 15.1
 """
 import json
 import logging

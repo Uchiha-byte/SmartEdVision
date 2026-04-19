@@ -2,8 +2,6 @@
 Report service for SmartEdVision.
 
 Generates PDF and Excel attendance reports for a given subject and date range.
-
-Requirements: 11.1, 11.2, 11.3, 11.4
 """
 import io
 import logging

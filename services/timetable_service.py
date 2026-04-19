@@ -3,8 +3,6 @@ Timetable service for SmartEdVision.
 
 Provides functions to retrieve a student's daily schedule and detect
 free periods within institution hours (09:00–17:00).
-
-Requirements: 6.1, 8.3, 12.2, 12.3, 12.4
 """
 import logging
 from datetime import datetime, time

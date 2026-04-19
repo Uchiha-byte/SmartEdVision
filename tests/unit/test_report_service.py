@@ -5,9 +5,6 @@ Tests cover:
 - get_report_filename() pure function
 - generate_pdf_report() structure and error handling
 - generate_excel_report() structure and error handling
-- Property 17: Report filename format
-
-Requirements: 11.1, 11.2, 11.3, 11.4
 """
 import sys
 import types

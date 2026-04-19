@@ -6,7 +6,6 @@ Tests cover:
 - get_free_periods() date-to-day conversion and delegation
 - get_student_schedule() error handling
 
-Requirements: 6.1, 8.3, 12.2, 12.3, 12.4
 """
 import sys
 import types

@@ -3,8 +3,6 @@ Attendance service for SmartEdVision.
 
 Provides functions to mark attendance, retrieve student statistics,
 and fetch class attendance lists.
-
-Requirements: 3.4, 3.8, 3.9, 4.6, 8.1, 8.2, 9.2, 9.3
 """
 import logging
 from datetime import datetime

@@ -1,6 +1,3 @@
-
-
-
 # SmartEdVision — Product Requirements Document (PRD)
 
 ---

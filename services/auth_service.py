@@ -4,7 +4,7 @@ Authentication service for SmartEdVision.
 Wraps Supabase Auth operations: register, login, logout,
 get_current_user, and verify_token.
 
-Requirements: 1.1, 1.2, 1.3, 1.4, 1.5
+
 """
 import logging
 from typing import Any
