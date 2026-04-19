@@ -8,7 +8,8 @@ import json
 
 import streamlit as st
 
-from utils.helpers import require_auth, require_role
+from utils.helpers import require_auth, require_role, format_time
+from utils import ui
 from utils.supabase_client import get_client, get_service_client
 from services import (
     attendance_service, timetable_service, ai_agent,
@@ -19,6 +20,7 @@ require_auth()
 require_role("student")
 
 st.set_page_config(page_title="SmartEdVision", page_icon="🎓", layout="wide")
+ui.inject_custom_css()
 
 role     = st.session_state.get("role", "student")
 user_id  = st.session_state.get("user_id", "")
@@ -63,7 +65,7 @@ def _show_notifications():
     except Exception:
         notifs = []
     count = len(notifs)
-    label = f"�� Notifications ({count} unread)" if count else "�� Notifications (none)"
+    label = f"🔔 Notifications ({count} unread)" if count else "🔔 Notifications (none)"
     with st.expander(label, expanded=False):
         if not notifs:
             st.info("No unread notifications.")
@@ -134,8 +136,8 @@ def _student_home():
                     si = e.get("subjects") or {}
                     today_rows.append({"Subject": si.get("name","?") if isinstance(si,dict) else "?",
                                        "Section": enr["section"],
-                                       "Start":   str(e.get("start_time",""))[:5],
-                                       "End":     str(e.get("end_time",""))[:5],
+                                       "Start":   format_time(e.get("start_time","")),
+                                       "End":     format_time(e.get("end_time","")),
                                        "Room":    e.get("room_number","—")})
             today_rows.sort(key=lambda r: r["Start"])
             if today_rows:
@@ -228,7 +230,7 @@ def _student_attendance():
                 si = e.get("subjects") or {}
                 sname = si.get("name", "?") if isinstance(si, dict) else "?"
                 label = (f"{sname} | Sec {enr['section']} | "
-                         f"{str(e.get('start_time',''))[:5]}-{str(e.get('end_time',''))[:5]}")
+                         f"{format_time(e.get('start_time',''))}-{format_time(e.get('end_time',''))}")
                 slot_labels[label] = e
     except Exception:
         pass
@@ -440,7 +442,7 @@ def _student_ai():
     st.title("🤖 AI Tasks")
     user_id_local = user_id
 
-    tab_recs, tab_chat = st.tabs(["📚 Recommendations", "💬 AI Chat"])
+    tab_recs, tab_chat, tab_quiz = st.tabs(["📚 Recommendations", "💬 AI Chat", "📝 Task Quiz"])
 
     with tab_recs:
         if st.button("✨ Generate Recommendations"):
@@ -503,6 +505,120 @@ def _student_ai():
                 else: st.write(ans)
                 st.session_state["chat_history"].append({"role":"assistant","content":ans})
 
+    with tab_quiz:
+        st.subheader("📝 Task Submission & Quiz")
+        st.caption("Take a 5-question quiz based on your recently completed tasks to test your learning.")
+
+        if "current_quiz" not in st.session_state:
+            st.session_state.current_quiz = None
+
+        if st.session_state.current_quiz is None:
+            # Quiz topic selection
+            try:
+                completed_recs = (get_client().table("recommendations")
+                                 .select("id, title, subject, completed_at")
+                                 .eq("student_id", user_id_local)
+                                 .eq("status", "completed")
+                                 .order("completed_at", desc=True)
+                                 .limit(10).execute()).data or []
+
+                if not completed_recs:
+                    st.info("No completed tasks found. Mark a recommendation as 'Complete' to enable quizzes.")
+                else:
+                    selected_rec_idx = st.selectbox(
+                        "Select a completed task to start your quiz:",
+                        range(len(completed_recs)),
+                        format_func=lambda x: f"{completed_recs[x]['title']} ({completed_recs[x].get('subject','General')})"
+                    )
+                    sel_rec = completed_recs[selected_rec_idx]
+
+                    if st.button("🚀 Start Quiz", type="primary"):
+                        with st.spinner("AI is generating your quiz..."):
+                            quiz_res = ai_agent.generate_task_quiz(user_id_local, sel_rec["id"])
+                        if quiz_res.get("success"):
+                            st.session_state.current_quiz = {
+                                "questions": quiz_res["quiz"],
+                                "rec_id": sel_rec["id"],
+                                "subject": quiz_res.get("subject", "General"),
+                                "title": sel_rec["title"]
+                            }
+                            st.rerun()
+                        else:
+                            st.error(quiz_res.get("error", "Failed to generate quiz."))
+            except Exception as e:
+                st.error(f"Error loading tasks: {e}")
+        else:
+            # Active Quiz mode
+            quiz_data = st.session_state.current_quiz
+            questions = quiz_data["questions"]
+
+            st.info(f"📖 Quiz Topic: **{quiz_data['title']}** ({quiz_data['subject']})")
+
+            with st.form("active_quiz_form"):
+                responses = []
+                for idx, q in enumerate(questions):
+                    st.markdown(f"**Q{idx+1}: {q['question']}**")
+                    ans = st.radio(f"Options for Q{idx+1}", q["options"], key=f"quiz_q_{idx}", label_visibility="collapsed")
+                    responses.append(ans[0] if ans else None) # Get 'A', 'B', 'C', or 'D'
+
+                if st.form_submit_button("Submit Assessment", width='stretch'):
+                    score = 0
+                    for idx, q in enumerate(questions):
+                        if responses[idx] == q["correct_answer"]:
+                            score += 1
+
+                    # Save to database (student_scores)
+                    try:
+                        sb = get_client()
+                        # Attempt to resolve subject_id
+                        sub_id = None
+                        if quiz_data['subject'] and quiz_data['subject'] != 'General':
+                            sub_match = sb.table("subjects").select("id").ilike("name", f"%{quiz_data['subject']}%").limit(1).execute().data
+                            if sub_match:
+                                sub_id = sub_match[0]["id"]
+
+                        score_record = {
+                            "student_id": user_id_local,
+                            "subject_id": sub_id,
+                            "assessment_type": "AI Task Quiz",
+                            "score": float(score),
+                            "max_score": 5.0,
+                            "date": datetime.date.today().isoformat()
+                        }
+                        # We use upsert to avoid duplicate keys if they take multiple quizzes on same day for same subject
+                        sb.table("student_scores").upsert(score_record).execute()
+
+                        st.session_state.last_quiz_result = {
+                            "score": score,
+                            "total": 5,
+                            "title": quiz_data['title'],
+                            "timestamp": datetime.datetime.now()
+                        }
+                        st.session_state.current_quiz = None
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Failed to record score: {e}")
+
+            if st.button("❌ Quit Quiz"):
+                st.session_state.current_quiz = None
+                st.rerun()
+
+        # Display history/result
+        if "last_quiz_result" in st.session_state:
+            res = st.session_state.last_quiz_result
+            st.divider()
+            col_a, col_b = st.columns([2, 1])
+            with col_a:
+                st.success(f"Final Score: **{res['score']}/5**")
+                st.write(f"Task: {res['title']}")
+            with col_b:
+                st.caption("Submitted At")
+                st.write(res['timestamp'].strftime("%I:%M %p"))
+                st.write(res['timestamp'].strftime("%d %b %Y"))
+            if st.button("Clear Results View"):
+                st.session_state.pop("last_quiz_result")
+                st.rerun()
+
 
 def _student_timetable():
     st.title("🗓️ My Timetable")
@@ -528,8 +644,8 @@ def _student_timetable():
                 si = e.get("subjects") or {}
                 rows.append({"Subject": si.get("name","?") if isinstance(si,dict) else "?",
                              "Section": enr["section"],
-                             "Start":   str(e.get("start_time",""))[:5],
-                             "End":     str(e.get("end_time",""))[:5],
+                             "Start":   format_time(e.get("start_time","")),
+                             "End":     format_time(e.get("end_time","")),
                              "Room":    e.get("room_number","—")})
         rows.sort(key=lambda r: r["Start"])
         if rows:
@@ -581,8 +697,8 @@ def _teacher_home():
                     si = c.get("subjects") or {}
                     rows.append({"Subject": si.get("name","?") if isinstance(si,dict) else "?",
                                  "Section": c.get("section","—"),
-                                 "Start":   str(c.get("start_time",""))[:5],
-                                 "End":     str(c.get("end_time",""))[:5],
+                                 "Start":   format_time(c.get("start_time","")),
+                                 "End":     format_time(c.get("end_time","")),
                                  "Room":    c.get("room_number","—")})
                 st.dataframe(rows, width='stretch', hide_index=True)
             else:
@@ -621,7 +737,7 @@ def _teacher_qr():
         st.info(f"No slots for {sel_sub_lbl} today.")
         return
 
-    slot_opts = {f"{s['start_time'][:5]}–{s['end_time'][:5]} | Sec {s['section']} | Rm {s.get('room_number','—')}": s for s in slots}
+    slot_opts = {f"{format_time(s['start_time'])}–{format_time(s['end_time'])} | Sec {s['section']} | Rm {s.get('room_number','—')}": s for s in slots}
     sel_slot_lbl = st.selectbox("Timetable Slot", list(slot_opts.keys()), key="qr_slot")
     sel_slot = slot_opts[sel_slot_lbl]
     tt_id    = sel_slot["id"]
@@ -721,7 +837,7 @@ def _teacher_manual():
         st.info(f"No slots today for {sel_sub_lbl}.")
         return
 
-    slot_opts = {f"{s['start_time'][:5]}–{s['end_time'][:5]} | Sec {s['section']}": s for s in slots}
+    slot_opts = {f"{format_time(s['start_time'])}–{format_time(s['end_time'])} | Sec {s['section']}": s for s in slots}
     sel_slot_lbl = st.selectbox("Slot", list(slot_opts.keys()), key="man_slot")
     sel_slot = slot_opts[sel_slot_lbl]
     tt_id    = sel_slot["id"]
