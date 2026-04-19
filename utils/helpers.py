@@ -44,3 +44,20 @@ def require_role(role: str) -> None:
     if current_level < required_level:
         st.error(f"Access denied. Required role: {role}")
         st.stop()
+
+
+def format_time(time_val) -> str:
+    """Convert a time object or string (HH:MM:SS) to 12-hour format (HH:MM AM/PM)."""
+    if not time_val:
+        return "—"
+    import datetime
+    try:
+        if isinstance(time_val, str):
+            # Handles HH:MM:SS or HH:MM
+            t = datetime.datetime.strptime(time_val[:5], "%H:%M")
+        else:
+            # Assume it's a datetime.time or datetime.datetime object
+            t = time_val
+        return t.strftime("%I:%M %p")
+    except Exception:
+        return str(time_val)
