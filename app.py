@@ -1,19 +1,23 @@
 """
-SmartEdVision â€” Login / Register entry point.
+SmartEdVision — Login / Register entry point.
 """
 import streamlit as st
 from services import auth_service
+from utils import ui
 
 st.set_page_config(
-    page_title="SmartEdVision â€” Login",
-    page_icon="ðŸŽ“",
+    page_title="SmartEdVision — Login",
+    page_icon="🎓",
     layout="centered",
 )
+
+# Inject custom premium styling
+ui.inject_custom_css()
 
 if st.session_state.get("token"):
     st.switch_page("pages/1_Dashboard.py")
 
-st.title("SmartEdVision")
+st.title("🎓 SmartEdVision")
 st.caption("AI-Powered Attendance & Productivity System")
 st.divider()
 
@@ -30,14 +34,14 @@ with login_tab:
         if not email or not password:
             st.error("Please enter both email and password.")
         else:
-            with st.spinner("Signing inâ€¦"):
+            with st.spinner("Signing in..."):
                 result = auth_service.login(email, password)
             if result["success"]:
                 st.switch_page("pages/1_Dashboard.py")
             else:
                 st.error(result.get("message", "Login failed. Please try again."))
 
-# â”€â”€ Register
+# —— Register
 with register_tab:
     with st.form("register_form"):
         st.subheader("Create account")
@@ -70,7 +74,7 @@ with register_tab:
             if reg_sem:     kwargs["semester"]    = int(reg_sem)
             if reg_section: kwargs["section"]     = reg_section.strip()
 
-            with st.spinner("Creating accountâ€¦"):
+            with st.spinner("Creating account..."):
                 result = auth_service.register(
                     email=reg_email, password=reg_password,
                     full_name=reg_full_name, role=reg_role, **kwargs,
