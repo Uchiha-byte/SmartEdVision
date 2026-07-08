@@ -121,7 +121,7 @@ Browser
 ## Installation
 
 ```bash
-git clone <your-repo-url>
+git clone <Uchiha-byte/SmartEdVision>
 cd SmartEdVision
 
 python -m venv venv
